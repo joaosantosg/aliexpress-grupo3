@@ -1,0 +1,17 @@
+{
+  "name": "aliexpress-grupo3-spike",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node --watch server.mjs",
+    "start": "node server.mjs",
+    "test": "node --test test/*.test.mjs",
+    "parse": "node scripts/parse-cli.mjs",
+    "pw:login": "node scripts/grupo-playwright.mjs login",
+    "pw:grupo": "node scripts/grupo-playwright.mjs",
+    "validar": "node scripts/validar-achou.mjs"
+  },
+  "devDependencies": {
+    "playwright": "^1.49.0"
+  }
+}

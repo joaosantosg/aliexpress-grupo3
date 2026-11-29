@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Grupo de 3 · spike</title>
+<style>
+  :root { --bg:#f6f6f4; --card:#fff; --ink:#1d1d1b; --muted:#6b6b66; --line:#e3e2dd; --accent:#e5492b; --ok:#1f8a4c; --warn:#b26b00; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#151514; --card:#1f1f1d; --ink:#ecebe6; --muted:#9b9a94; --line:#33322f; } }
+  * { box-sizing: border-box; }
+  body { margin:0; font:15px/1.45 system-ui, -apple-system, sans-serif; background:var(--bg); color:var(--ink); }
+  main { max-width: 920px; margin: 0 auto; padding: 24px 16px 64px; }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  p.sub { margin: 0 0 16px; color: var(--muted); }
+  textarea { width:100%; min-height:180px; padding:12px; border:1px solid var(--line); border-radius:10px; background:var(--card); color:var(--ink); font:13px/1.4 ui-monospace, monospace; resize: vertical; }
+  .bar { display:flex; gap:12px; align-items:center; flex-wrap:wrap; margin:10px 0 20px; }
+  button { background:var(--accent); color:#fff; border:0; border-radius:8px; padding:9px 16px; font-weight:600; cursor:pointer; }
+  button:disabled { opacity:.5; cursor:wait; }
+  label { color:var(--muted); display:flex; gap:6px; align-items:center; }
+  .stats { color:var(--muted); font-size:13px; }
+  .grid { display:grid; gap:12px; }
+  .card { display:grid; grid-template-columns: 72px 1fr; gap:14px; background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px; }
+  .thumb { width:72px; height:72px; border-radius:8px; background:var(--line); object-fit:cover; }
+  .title { font-weight:600; margin:0 0 4px; overflow-wrap:anywhere; }
+  .meta { color:var(--muted); font-size:13px; display:flex; gap:10px; flex-wrap:wrap; }
+  .chips { display:flex; gap:6px; flex-wrap:wrap; margin-top:8px; }
+  .chip { font-size:12px; border:1px solid var(--line); border-radius:999px; padding:1px 8px; }
+  .chip.ok { color:var(--ok); border-color:currentColor; }
+  .chip.warn { color:var(--warn); border-color:currentColor; }
+  .chip.bad { color:var(--accent); border-color:currentColor; }
+  a { color:inherit; }
+  details { margin-top:8px; font-size:13px; color:var(--muted); }
+  code { font-size:12px; }
+  .summary { display:flex; gap:8px; flex-wrap:wrap; margin:-8px 0 16px; }
+  .summary .pill { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:8px 12px; font-size:13px; color:var(--muted); }
+  .summary .pill b { display:block; font-size:20px; color:var(--ink); }
+  .card.dim { opacity:.55; }
+  .empty { color:var(--muted); text-align:center; padding:32px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Grupo de 3 · organizador (spike)</h1>
+  <p class="sub">Cole qualquer texto com links do AliExpress: comentários do Pelando, mensagens, JSON-LD. Os links são extraídos, resolvidos e agrupados.</p>
+  <textarea id="text" placeholder="Cole aqui..."></textarea>
+  <div class="bar">
+    <button id="go">Organizar</button>
+    <label><input type="checkbox" id="status" checked /> status real (navegador, ~2 s/grupo)</label>
+    <label><input type="checkbox" id="achou" /> comparar com Achou.pro</label>
+    <label><input type="checkbox" id="onlyOpen" /> só abertos</label>
+    <span class="stats" id="stats"></span>
+  </div>
+  <div class="summary" id="summary"></div>
+  <div class="grid" id="out"></div>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+const fmt = (iso) => iso ? new Date(iso).toLocaleString('pt-BR', { day:'2-digit', month:'2-digit', hour:'2-digit', minute:'2-digit' }) : '?';
+const STATUS = { OPENED: ['aberto', 'ok'], OPEN_SUCCESS: ['cheio', 'bad'], CLOSED: ['encerrado', 'bad'], OPEN_FAILED: ['não fechou', 'bad'], ITEM_ERROR: ['item indisponível', 'bad'] };
+const KIND = { convite_grupo:'convite de grupo', produto_grupo:'produto (grupo)', produto:'produto', nao_resolvido:'não resolvido', outro:'outro' };
+
+function card(g) {
+  const a = g.achou;
+  const L = g.live?.ok ? g.live : null;
+  const title = L?.title ?? a?.title ?? g.product?.title ?? g.titleHint ?? '(sem título no comentário)';
+  const img = L?.image ?? a?.image ?? g.product?.image;
+  const endsAt = L?.endsAt ?? a?.expiresAt ?? g.expiresEstimate;
+  const expired = (endsAt && Date.parse(endsAt) < Date.now()) || L?.ended;
+  const st = L ? (STATUS[L.status] ?? [L.status.toLowerCase(), 'warn']) : null;
+  const chips = [
+    st ? `<span class="chip ${st[1]}">${esc(st[0])} · ${L.members}/${L.size}</span>` : `<span class="chip">${esc(KIND[g.kind] ?? g.kind)}</span>`,
+    L?.price ? `<span class="chip">${esc(L.price)}${L.originalPrice ? ` <s>${esc(L.originalPrice)}</s>` : ''}</span>` : '',
+    L?.shipFrom ? `<span class="chip">envio ${esc(L.shipFrom)}</span>` : '',
+    g.live && !g.live.ok ? `<span class="chip warn">status indisponível</span>` : '',
+    a ? `<span class="chip ok">Achou: ${esc(a.members)} · ${esc(a.price)}</span>` : '',
+    a?.freeShipping ? '<span class="chip ok">frete grátis</span>' : '',
+    ...g.reportTypes.map((t) => `<span class="chip ${t === 'esgotado' ? 'bad' : 'warn'}">relato: ${esc(t)}</span>`),
+    expired ? `<span class="chip bad">${L ? 'expirado' : 'provavelmente expirado'}</span>` : '',
+  ].join('');
+  const replies = g.replies.length
+    ? `<details><summary>${g.replies.length} resposta(s)</summary>${g.replies.map((r) => `<div><b>${esc(r.author)}</b>: ${esc(r.text)}</div>`).join('')}</details>`
+    : '';
+  return `<div class="card ${L && L.status !== 'OPENED' ? 'dim' : ''}">
+    ${img ? `<img class="thumb" src="${esc(img)}" referrerpolicy="no-referrer" alt="">` : '<div class="thumb"></div>'}
+    <div>
+      <p class="title">${esc(title)}</p>
+      <div class="meta">
+        <a href="${esc(g.link)}" target="_blank" rel="noopener">${esc(g.link.replace('https://', ''))}</a>
+        <span>por ${esc(g.mentions.map((m) => m.author ?? '?').join(', '))}</span>
+        <span>visto ${fmt(g.firstSeenAt)}</span>
+        <span>${expired ? 'terminou' : 'termina'} ${L?.endsAt ? fmt(L.endsAt) : a?.expiresAt ? fmt(a.expiresAt) + ' (Achou)' : '~' + fmt(g.expiresEstimate)}</span>
+      </div>
+      <div class="chips">${chips}</div>
+      <details><summary>técnico</summary><code>${esc(g.shareGroupCode ?? g.productId ?? g.error)} · ${esc(g.spreadType ?? '')}</code></details>
+      ${replies}
+    </div>
+  </div>`;
+}
+
+let lastData = null;
+const rank = (g) => (g.live?.status === 'OPENED' ? 0 : g.live?.ok ? 2 : 1);
+function render() {
+  if (!lastData) return;
+  const all = lastData.groups;
+  const open = all.filter((g) => g.live?.status === 'OPENED').length;
+  const full = all.filter((g) => g.live?.status === 'OPEN_SUCCESS').length;
+  const dead = all.filter((g) => g.live?.ok && !['OPENED', 'OPEN_SUCCESS'].includes(g.live.status)).length;
+  const dupes = lastData.stats.linksFound - all.length;
+  $('summary').innerHTML = lastData.stats.liveChecked
+    ? `<div class="pill"><b>${lastData.stats.linksFound}</b>links nos comentários</div><div class="pill"><b>${dupes}</b>repetidos</div><div class="pill"><b style="color:var(--ok)">${open}</b>abertos</div><div class="pill"><b>${full}</b>cheios</div><div class="pill"><b>${dead}</b>encerrados/indisponíveis</div>`
+    : '';
+  const list = [...all].sort((a, b) => rank(a) - rank(b)).filter((g) => !$('onlyOpen').checked || g.live?.status === 'OPENED');
+  $('out').innerHTML = list.length ? list.map(card).join('') : '<div class="empty">Nenhum grupo para mostrar.</div>';
+}
+$('onlyOpen').onchange = render;
+
+$('go').onclick = async () => {
+  $('go').disabled = true; $('stats').textContent = 'resolvendo...';
+  try {
+    const res = await fetch('/api/parse', { method:'POST', headers:{ 'content-type':'application/json' }, body: JSON.stringify({ text: $('text').value, useAchou: $('achou').checked, checkStatus: $('status').checked }) });
+    const data = await res.json();
+    if (data.error) throw new Error(data.error);
+    const s = data.stats;
+    $('stats').textContent = `${s.linksFound} links · ${s.groups} grupos · ${s.resolved} resolvidos` + (s.liveChecked ? ` · ${s.liveChecked} com status` : '') + (data.achou.enabled ? ` · ${s.matchedAchou} no Achou (de ${data.achou.total ?? '?'} ativos)` : '') + (data.achou.error ? ` · erro Achou: ${data.achou.error}` : '');
+    lastData = data; render();
+  } catch (e) {
+    $('stats').textContent = 'erro: ' + e.message;
+  } finally { $('go').disabled = false; }
+};
+</script>
+</body>
+</html>
